@@ -8,7 +8,10 @@
   h1 { margin-bottom: 0; }
   .sub { color: #5a6570; margin-top: .25rem; }
   .headline { background: #fff4e5; border-left: 5px solid #f08c00; padding: .8rem 1rem; margin: 1.2rem 0; font-size: 1.15rem; }
-  .row { display: flex; align-items: center; margin: 6px 0; }
+  .controls { margin: 1rem 0; }
+  .detail { background: #f1f3f5; border-radius: 4px; padding: .7rem 1rem; margin-top: 1rem; min-height: 2.4rem; }
+  .row { display: flex; align-items: center; margin: 6px 0; cursor: pointer; }
+  .row:hover .bar { filter: brightness(1.15); }
   .label { width: 70px; text-align: right; padding-right: 10px; color: #5a6570; }
   .bar { height: 26px; background: #1c7ed6; border-radius: 3px; min-width: 2px; }
   .bar.now { background: #e03131; }
@@ -21,23 +24,44 @@
 <h1>Garage Forecast</h1>
 <p class="sub">When will each car reach the service flag? Fictional Vossberg Mobility fleet, 120 cars.</p>
 <div class="headline" id="headline"></div>
+<div class="controls">One mechanic handles
+  <input type="range" id="cap" min="1" max="15" value="5">
+  <b id="capval">5</b> services per week
+</div>
 <div id="chart"></div>
+<div class="detail" id="detail">Click a week to see which cars are due.</div>
 <p class="note">Rule used: a car is flagged at 80% of its 15000 km service interval (the real KM-W&auml;chter rule).
 Each car is projected forward at its own average daily distance.</p>
 <script>
 const DATA = {"weeks": [["VOS-1024", "VOS-1032", "VOS-1073", "VOS-1082", "VOS-1098", "VOS-1130", "VOS-1217", "VOS-1224", "VOS-1259", "VOS-1276", "VOS-1300", "VOS-1337", "VOS-1366", "VOS-1390", "VOS-1433", "VOS-1457", "VOS-1464", "VOS-1493", "VOS-1505", "VOS-1512", "VOS-1521", "VOS-1534", "VOS-1548", "VOS-1633", "VOS-1664", "VOS-1685", "VOS-1707", "VOS-1728", "VOS-1755", "VOS-1813", "VOS-1822", "VOS-1831"], ["VOS-1020", "VOS-1096", "VOS-1162", "VOS-1182", "VOS-1213", "VOS-1251", "VOS-1333", "VOS-1471", "VOS-1525", "VOS-1558"], ["VOS-1114", "VOS-1137", "VOS-1206", "VOS-1359", "VOS-1425", "VOS-1447", "VOS-1541", "VOS-1582", "VOS-1594"], ["VOS-1143", "VOS-1395", "VOS-1643", "VOS-1791"], ["VOS-1168", "VOS-1689", "VOS-1741", "VOS-1767"], ["VOS-1285", "VOS-1305", "VOS-1309", "VOS-1580", "VOS-1616", "VOS-1656", "VOS-1714"], ["VOS-1038", "VOS-1067", "VOS-1235", "VOS-1315", "VOS-1326", "VOS-1379", "VOS-1599", "VOS-1609", "VOS-1649", "VOS-1697", "VOS-1834"], ["VOS-1189", "VOS-1448", "VOS-1705", "VOS-1778"], ["VOS-1000", "VOS-1084", "VOS-1196", "VOS-1241", "VOS-1349", "VOS-1404", "VOS-1419", "VOS-1562", "VOS-1573", "VOS-1760", "VOS-1801"], ["VOS-1048", "VOS-1124", "VOS-1160", "VOS-1175", "VOS-1437", "VOS-1497", "VOS-1665", "VOS-1773", "VOS-1788", "VOS-1811"], ["VOS-1051", "VOS-1479", "VOS-1746"], ["VOS-1408"], ["VOS-1107", "VOS-1258", "VOS-1287", "VOS-1352", "VOS-1603", "VOS-1626"]]};
-const rows = DATA.weeks.map((ids, week) => ({ week, count: ids.length }));
+const rows = DATA.weeks.map((ids, week) => ({ week, ids, count: ids.length }));
 const peak = rows.filter(r => r.week > 0).reduce((a, b) => b.count > a.count ? b : a);
 const max = Math.max(...rows.map(r => r.count));
-document.getElementById("headline").textContent =
-  `${rows[0].count} cars are already flagged. Busiest upcoming week: week ${peak.week} with ${peak.count} services.`;
-document.getElementById("chart").innerHTML = rows.map(r => {
-  const cls = r.week === 0 ? "now" : (r.week === peak.week ? "peak" : "");
-  const label = r.week === 0 ? "Due now" : `Week ${r.week}`;
-  return `<div class="row"><div class="label">${label}</div>` +
-         `<div class="bar ${cls}" style="width:${r.count / max * 70}%"></div>` +
-         `<div class="count">${r.count}</div></div>`;
-}).join("");
+const nameOf = r => r.week === 0 ? "Due now" : `Week ${r.week}`;
+
+function render() {
+  const cap = Number(document.getElementById("cap").value);
+  const mechanics = n => Math.ceil(n / cap);
+  document.getElementById("capval").textContent = cap;
+  document.getElementById("headline").textContent =
+    `${rows[0].count} cars are already flagged. Busiest upcoming week: week ${peak.week} with ` +
+    `${peak.count} services, so book ${mechanics(peak.count)} mechanic(s).`;
+  document.getElementById("chart").innerHTML = rows.map(r => {
+    const cls = r.week === 0 ? "now" : (r.week === peak.week ? "peak" : "");
+    return `<div class="row" onclick="showWeek(${r.week})"><div class="label">${nameOf(r)}</div>` +
+           `<div class="bar ${cls}" style="width:${r.count / max * 60}%"></div>` +
+           `<div class="count">${r.count} &rarr; ${mechanics(r.count)} mechanic(s)</div></div>`;
+  }).join("");
+}
+
+function showWeek(week) {
+  const r = rows[week];
+  document.getElementById("detail").textContent =
+    `${nameOf(r)}: ${r.count ? r.ids.join(", ") : "no cars"}`;
+}
+
+document.getElementById("cap").addEventListener("input", render);
+render();
 </script>
 </body>
 </html>

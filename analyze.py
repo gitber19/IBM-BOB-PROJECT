@@ -1,24 +1,35 @@
 # analyze.py
-# Make KM-Waechter smarter. The 80% rule only warns you once a car is nearly worn. Here you find
-# which cars are most likely to break down SOON, from their history, and rank them by risk, so the
-# fleet team fixes the risky ones first.
-#
-# fleet_history.csv has one row per car (120 of them) and a "broke_down" column (1 = it later
-# broke down).
-#
-# TODO(you), with IBM Bob and pandas:
-#   1. Load fleet_history.csv.
-#   2. Find which columns actually separate the cars that broke down from those that did not.
-#      Do not assume. Compare the two groups column by column and let the numbers answer.
-#      (Total mileage and age look like the obvious answers. Check whether they really are.)
-#   3. Build a simple risk score from 0 to 100 for each car, from the columns that DO separate.
-#      No heavy machine learning needed.
-#   4. Print the cars ranked by risk, highest first.
-#   5. Write a two-line summary at the top of this file: which factors matter most, and why.
+# Summary: km_since_service, avg_daily_km and load_factor separate cars that broke down from those
+# that did not (correlations about 0.40, 0.25, 0.22); odometer_km and age_years do not (about 0.00).
+# So the risk score uses only those three, weighted by how strongly each one tracks breakdowns.
 
 import pandas as pd
 
-df = pd.read_csv("fleet_history.csv")
-print(df.head())
+HISTORY_FILE = "fleet_history.csv"
+RISK_COLUMNS = ["km_since_service", "avg_daily_km", "load_factor"]
+TOP_N = 15
 
-# your analysis here
+
+def risk_scores(df: pd.DataFrame) -> pd.DataFrame:
+    """Return the cars with a 0-100 risk score, highest risk first."""
+    weights = df[RISK_COLUMNS].corrwith(df["broke_down"]).abs()
+    weights = weights / weights.sum()
+    low, high = df[RISK_COLUMNS].min(), df[RISK_COLUMNS].max()
+    scaled = (df[RISK_COLUMNS] - low) / (high - low)
+    ranked = df[["car_id", *RISK_COLUMNS, "broke_down"]].copy()
+    ranked["risk_score"] = (scaled * weights).sum(axis=1) * 100
+    return ranked.sort_values("risk_score", ascending=False).reset_index(drop=True)
+
+
+def main() -> None:
+    """Print the factor strengths and the highest-risk cars."""
+    df = pd.read_csv(HISTORY_FILE)
+    print("Correlation with broke_down:")
+    print(df.drop(columns="car_id").corr()["broke_down"].drop("broke_down").round(3).to_string())
+    ranked = risk_scores(df)
+    print(f"\nTop {TOP_N} cars by breakdown risk (0-100):")
+    print(ranked.head(TOP_N).round({"risk_score": 1, "load_factor": 2}).to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
